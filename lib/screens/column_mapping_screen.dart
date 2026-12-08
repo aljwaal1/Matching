@@ -42,8 +42,35 @@ class _ColumnMappingScreenState extends State<ColumnMappingScreen> {
     _directAmountRule = initial?.directAmountRule ?? DirectAmountRule.unknown;
   }
 
-  bool get _canSubmit =>
-      _date != null && (_amount != null || _debit != null || _credit != null);
+  String? get _mappingIssue {
+    final hasAmount = _amount != null || _debit != null || _credit != null;
+    if (_date == null && !hasAmount) {
+      return 'اختر عمود التاريخ وعمودًا للمبلغ أو المدين أو الدائن.';
+    }
+    if (_date == null) return 'اختر عمود التاريخ.';
+    if (!hasAmount) return 'اختر عمود المبلغ أو المدين أو الدائن.';
+
+    // These fields are read differently when importing. Reusing a column as
+    // a balance and a movement, for example, would import balances as amounts.
+    final roles = <String, int?>{
+      'التاريخ': _date,
+      'المبلغ المباشر': _amount,
+      'المدين': _debit,
+      'الدائن': _credit,
+      'الرصيد': _balance,
+    };
+    final fieldByColumn = <int, String>{};
+    for (final role in roles.entries) {
+      final column = role.value;
+      if (column == null) continue;
+      final other = fieldByColumn[column];
+      if (other != null) {
+        return 'اختر عمودًا مختلفًا لكل من «$other» و«${role.key}».';
+      }
+      fieldByColumn[column] = role.key;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,20 +82,7 @@ class _ColumnMappingScreenState extends State<ColumnMappingScreen> {
           overflow: TextOverflow.visible,
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-        child: SizedBox(
-          height: 52,
-          child: FilledButton.icon(
-            onPressed: _canSubmit ? _submit : null,
-            icon: const Icon(Icons.check_circle_outline),
-            label: const Text(
-              'اعتماد أعمدة الكشف',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ),
-      ),
+      bottomNavigationBar: _approvalBar(context),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final horizontalPadding = constraints.maxWidth < 380 ? 10.0 : 16.0;
@@ -170,11 +184,50 @@ class _ColumnMappingScreenState extends State<ColumnMappingScreen> {
     );
   }
 
+  Widget _approvalBar(BuildContext context) {
+    final issue = _mappingIssue;
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surface,
+      child: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (issue != null) ...[
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  issue,
+                  style: TextStyle(color: colors.error),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: FilledButton.icon(
+                onPressed: issue == null ? _submit : null,
+                icon: const Icon(Icons.check_circle_outline),
+                label: const Text(
+                  'اعتماد أعمدة الكشف',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _introCard() => Container(
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [Color(0xFF6D4CFF), Color(0xFF00B8D9)],
+            colors: [Color(0xFF493499), Color(0xFF145875)],
           ),
           borderRadius: BorderRadius.circular(20),
           boxShadow: const [
@@ -385,6 +438,7 @@ class _ColumnMappingScreenState extends State<ColumnMappingScreen> {
       );
 
   void _submit() {
+    if (_mappingIssue != null) return;
     Navigator.pop(
       context,
       ColumnMapping(
